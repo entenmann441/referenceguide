@@ -17,6 +17,9 @@ export class Interaction {
     const g = (this.gizmo = new TransformControls(this.stage.camera, this.stage.canvas));
     g.setColors(0xd6402b, 0x2f8f5b, 0x14688f, 0xf2b632);
     g.setSize(0.75);
+    // Zeiger entzerren, damit die Griffe auch im gewölbten Bild getroffen werden
+    const plain = g._getPointer;
+    g._getPointer = (e) => (this.stage.canvas.ownerDocument.pointerLockElement ? plain(e) : { ...this.pointer(e), button: e.button });
     const helper = g.getHelper();
     this.stage.scene.add(helper);
     app.helpers = [helper];
@@ -78,7 +81,6 @@ export class Interaction {
   placeDots() {
     const { app } = this, n = app.node, show = n?.joints && app.tool === 'pose' && n.item.visible && !this.gizmo.dragging;
     const hand = show && /^(wrist|f\d\d)_/.test(app.sel.joint || '') ? sideOf(app.sel.joint) : '';
-    const W = this.stage.canvas.clientWidth, H = this.stage.canvas.clientHeight, v = new THREE.Vector3();
     if (show) { // auf kleinen Figuren kleinere Punkte
       const dist = worldPos(n, 'pelvis').distanceTo(this.stage.camera.position), px = (n.item.params.height / 100 / dist) * this.stage.frame.h / (2 * Math.tan((this.stage.camera.fov * Math.PI) / 360));
       this.layer.style.setProperty('--s', Math.min(1, Math.max(0.5, px / 330)).toFixed(2));
@@ -87,18 +89,23 @@ export class Interaction {
       const b = baseOf(id), vis = show && !NO_DOT.includes(b) && (CENTER.includes(id) || PAIRED.includes(b) || sideOf(id) === hand);
       d.hidden = !vis;
       if (!vis) continue;
-      v.copy(dotPos(n, id)).project(this.stage.camera);
-      d.style.transform = `translate(${((v.x + 1) / 2) * W}px, ${((1 - v.y) / 2) * H}px)`;
+      const at = this.stage.toScreen(dotPos(n, id));
+      if (!at) { d.hidden = true; continue; }
+      d.style.transform = `translate(${at[0]}px, ${at[1]}px)`;
       d.classList.toggle('on', id === app.sel.joint);
     }
   }
 
   pointer(e) {
+    const { stage } = this, ray = this.aimRay(e), p = ray.direction.clone().add(ray.origin).project(stage.camera);
+    return ray.direction.dot(stage.camera.getWorldDirection(new THREE.Vector3())) > 0.02 ? { x: p.x, y: p.y } : { x: 1e6, y: 1e6 };
+  }
+  aimRay(e) {
     const r = this.stage.canvas.getBoundingClientRect();
-    return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
+    return this.stage.rayAt(e.clientX - r.left, e.clientY - r.top, this.ray.ray);
   }
   pick(e) {
-    this.ray.setFromCamera(this.pointer(e), this.stage.camera);
+    this.aimRay(e);
     const meshes = [...this.app.nodes.values()].filter((n) => n.item.visible).flatMap((n) => n.meshes);
     const hit = this.ray.intersectObjects(meshes, false)[0];
     if (!hit) return null;
@@ -148,7 +155,7 @@ export class Interaction {
       if (Math.hypot(e.clientX - this.start.x, e.clientY - this.start.y) < 5) return;
       d.moved = true; this.begin(d); this.wrap.style.cursor = 'grabbing';
     }
-    this.latest = this.pointer(e);
+    this.latest = { clientX: e.clientX, clientY: e.clientY };
     if (!this.queued) { this.queued = true; requestAnimationFrame(() => { this.queued = false; if (this.drag?.moved) this.pull(); }); }
   }
 
@@ -182,7 +189,7 @@ export class Interaction {
 
   pull() {
     const { app, drag: d } = this, n = d.node;
-    this.ray.setFromCamera(this.latest, this.stage.camera);
+    this.aimRay(this.latest);
     const p = this.ray.ray.intersectPlane(d.plane, new THREE.Vector3());
     if (!p || p.distanceTo(this.stage.controls.target) > 60) return;
     if (d.whole) {

@@ -14,7 +14,7 @@ export const DEFAULT_SCENE = {
   bg: '#a3cfe3', env: 'room', grid: true, style: 'shade', contour: false, shadow: true,
   light: { az: -38, el: 48, int: 80, fill: 38, warm: 12, soft: 35 },
 };
-export const DEFAULT_VIEW = { format: 'free', focal: 50, guide: 'none' };
+export const DEFAULT_VIEW = { format: 'free', focal: 50, curved: true, guide: 'none' };
 const line = outlineMaterial(0x23262b, 1.4), accent = outlineMaterial(0xd6402b, 2.2);
 
 export class App extends EventTarget {
@@ -137,9 +137,9 @@ export class App extends EventTarget {
     it.rot = [0, new THREE.Euler().setFromQuaternion(g.quaternion, 'YXZ').y / D, 0]; it.pos = [p.x, 0, p.z];
     it.pose.root = [0, 0, 0];
     this.place(fig); fig.applyPose();
-    const torso = fig.skins.find((s) => s.root === 'pelvis'), a = torso.geo.attributes.position, v = new THREE.Vector3();
+    const { torso } = fig, a = torso.geometry.attributes.position, v = new THREE.Vector3();
     let min = Infinity;
-    for (let i = 0; i < a.count; i++) min = Math.min(min, v.fromBufferAttribute(a, i).applyMatrix4(torso.mesh.matrixWorld).y);
+    for (let i = 0; i < a.count; i++) min = Math.min(min, v.fromBufferAttribute(a, i).applyMatrix4(torso.matrixWorld).y);
     it.pose.root[1] = (p.y - 0.015 - min) / fig.scale;
     fig.applyPose();
     for (const s of ['L', 'R']) { // Füße auf den Boden, sofern nicht überschlagen
@@ -261,7 +261,7 @@ export class App extends EventTarget {
     };
     this.sel = { id: null, joint: null };
     this.sync();
-    this.stage.setFocal(this.doc.view.focal, false);
+    this.stage.setFocal(this.doc.view.focal, false, this.doc.view.curved);
     if (nums(d.camera?.pos, 3) && nums(d.camera?.target, 3)) this.stage.setCamera(d.camera);
     this.emit('view');
   }

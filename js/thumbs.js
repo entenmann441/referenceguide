@@ -48,7 +48,7 @@ function make(type, key, data) {
   paint(fig.meshes, '#efe7da');
   fig.group.updateMatrixWorld(true);
   const box = new THREE.Box3();
-  if (type === 'hand') { box.expandByObject(fig.joints.wrist_L, true); return shoot(fig.group, box, [-1, 0.05, 0.45], 0.95); }
+  if (type === 'hand') { box.expandByObject(fig.joints.wrist_L, true); box.expandByPoint(fig.joints.wrist_L.getWorldPosition(new THREE.Vector3())); return shoot(fig.group, box, [-1, 0.05, 0.45], 0.95); }
   fig.meshes.forEach((m) => box.expandByObject(m, true));
   return shoot(fig.group, box, [0.5, 0.12, 1], 0.92);
 }

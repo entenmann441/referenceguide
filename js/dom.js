@@ -47,16 +47,19 @@ export function segmented(options, get, set, label) {
 
 let n = 0;
 /** Schieberegler mit Zahlenfeld. */
-export function slider(label, { min, max, step = 1, unit = '', get, set, done }) {
+export function slider(label, { min, max, step = 1, unit = '', log = false, get, set, done }) {
   const id = `r${++n}`, dec = step < 1 ? (String(step).split('.')[1] || '').length : 0;
-  const range = h('input', { type: 'range', id, min, max, step });
+  // log: gleiche Wege auf dem Regler bedeuten gleiche Verhältnisse, kleine Werte bekommen mehr Platz
+  const to = (v) => (log ? (Math.log(v / min) / Math.log(max / min)) * 1000 : v), from = (v) => (log ? Math.round((min * (max / min) ** (v / 1000)) / step) * step : v);
+  const lo = to(min), hi = to(max), range = h('input', { type: 'range', id, min: lo, max: hi, step: log ? 1 : step });
   const num = h('input', { type: 'text', inputMode: 'decimal', className: 'num', 'aria-label': `${label}, Wert` });
   const show = () => {
     const v = get() ?? 0;
-    range.value = v; range.style.setProperty('--p', `${((Math.min(max, Math.max(min, v)) - min) / (max - min)) * 100}%`);
+    range.value = to(v); if (log) range.setAttribute('aria-valuetext', `${v}${unit}`);
+    range.style.setProperty('--p', `${((to(Math.min(max, Math.max(min, v))) - lo) / (hi - lo)) * 100}%`);
     if (document.activeElement !== num) num.value = `${v.toFixed(dec).replace('.', ',')}${unit}`;
   };
-  range.addEventListener('input', () => { set(+range.value); show(); });
+  range.addEventListener('input', () => { set(from(+range.value)); show(); });
   range.addEventListener('change', () => done?.());
   num.addEventListener('focus', () => num.select());
   num.addEventListener('keydown', (e) => { if (e.key === 'Enter') num.blur(); e.stopPropagation(); });

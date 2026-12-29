@@ -30,7 +30,7 @@ export const setHand = (pose, side, key) => {
   for (const j of FINGER_JOINTS) pose[`${j}_${side}`] = [...HANDS[key].fingers[j]];
 };
 
-const stand = { shoulder_L: [2, 5, 9], shoulder_R: [2, 5, 9], elbow_L: [-14, -25, 0], elbow_R: [-14, -25, 0], hip_L: [0, 8, 4], hip_R: [0, 8, 4] };
+const stand = { shoulder_L: [2, 5, 15], shoulder_R: [2, 5, 15], elbow_L: [-14, -25, 0], elbow_R: [-14, -25, 0], hip_L: [0, 8, 4], hip_R: [0, 8, 4] };
 
 export const POSES = {
   neutral: { name: 'Neutral', group: 'Stehen', pose: stand },

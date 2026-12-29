@@ -201,7 +201,7 @@ export class UI {
     builds.refresh = () => { const n = near(); for (const b of builds.children) b.setAttribute('aria-pressed', b.dataset.k === n); }; builds.refresh();
     return [
       section('Geschlecht', this.t(segmented({ w: 'Weiblich', n: 'Neutral', m: 'Männlich' }, () => ({ 0: 'w', 0.5: 'n', 1: 'm' })[p.gender], (v) => { p.gender = { w: 0, n: 0.5, m: 1 }[v]; done(); }, 'Geschlecht'))),
-      section('Körperbau', builds, S('Muskeln', 'muscle', pct), S('Körperfett', 'fat', pct)),
+      section('Körperbau', builds, S('Muskeln', 'muscle', pct), S('Körperfett', 'fat', pct), S('Muskelzeichnung', 'detail', pct)),
       section('Körpergröße', S('Größe', 'height', { min: 100, max: 220, unit: ' cm' })),
       h('details', { 'data-k': 'prop' }, h('summary', {}, 'Proportionen'), h('div', {},
         S('Weiblich bis männlich', 'gender', pct), S('Höhe in Kopflängen', 'heads', { min: 3.5, max: 9.5, step: 0.1 }), S('Schulterbreite', 'shoulders', rel), S('Hüftbreite', 'hips', rel),
@@ -310,8 +310,8 @@ export class UI {
     return [
       section('Blickwinkel', h('div', { className: 'chips' }, Object.entries(V).map(([n, [a, e]]) => h('button', { type: 'button', onclick: () => { stage.look(a, e); app.save(); } }, n))), button('Alles ins Bild rücken', () => { stage.fit(app.bounds()); app.save(); }, { ico: 'focus' }),
         app.item && button('Auswahl ins Bild rücken', () => { stage.fit(box()); app.save(); })),
-      section('Perspektive', this.t(slider('Brennweite', { min: 14, max: 200, unit: ' mm', get: () => Math.min(200, v.focal), set: (f) => { v.focal = f; stage.setFocal(f); }, done: () => app.save() })), toggle('Ohne Perspektive', () => v.focal > 500, (on) => { v.focal = on ? 1400 : 50; stage.setFocal(v.focal); app.save(); this.inspector(); }),
-        h('p', { className: 'note' }, 'Kurze Brennweiten verzerren stärker, lange wirken flacher. Das Motiv bleibt dabei gleich groß.')),
+      section('Perspektive', this.t(slider('Brennweite', { min: 6, max: 200, log: true, unit: ' mm', get: () => Math.min(200, v.focal), set: (f) => { v.focal = f; stage.setFocal(f); }, done: () => app.save() })), toggle('Fischauge unter 20 mm', () => v.curved, (on) => { v.curved = on; stage.setFocal(v.focal, false, on); app.save(); }), toggle('Ohne Perspektive', () => v.focal > 500, (on) => { v.focal = on ? 1400 : 50; stage.setFocal(v.focal); app.save(); this.inspector(); }),
+        h('p', { className: 'note' }, 'Kurze Brennweiten verzerren stärker, lange wirken flacher. Unter 20 mm wölbt sich das Bild wie bei einem Fischauge; ausgeschaltet bleiben gerade Linien gerade.')),
       section('Bildformat', h('div', { className: 'chips' }, Object.entries(FORMATS).map(([k, f]) => h('button', { type: 'button', 'aria-pressed': String(v.format === k), onclick: () => { v.format = k; this.layout(); app.save(); this.inspector(); } }, f.name)))),
       section('Hilfslinien im Bild', h('div', { className: 'chips' }, Object.entries(GUIDES).map(([k, n]) => h('button', { type: 'button', 'aria-pressed': String(v.guide === k), onclick: () => { v.guide = k; stage.invalidate(); app.save(); this.inspector(); } }, n)))),
     ];

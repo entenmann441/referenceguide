@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { gridMaterial, uniforms } from './materials.js';
+import { Lens } from './lens.js';
 
 const D = Math.PI / 180;
 export const FORMATS = {
@@ -28,6 +29,7 @@ export class Stage {
     this.insets = { l: 0, r: 0, t: 0, b: 0 };
     this.frame = { x: 0, y: 0, w: 1, h: 1 };
     this.onRender = [];
+    this.lens = new Lens(this.renderer);
 
     this.key = new THREE.DirectionalLight(0xffffff, 3);
     this.key.castShadow = true;
@@ -107,7 +109,8 @@ export class Stage {
   }
 
   /** Brennweite in mm (Kleinbild). Der Abstand wird angepasst, damit das Motiv gleich groß bleibt. */
-  setFocal(mm, keepSize = true) {
+  setFocal(mm, keepSize = true, curved = this.lens.curved) {
+    this.lens.set(mm, curved);
     const c = this.camera, old = Math.tan((c.fov * D) / 2);
     c.fov = (2 * Math.atan(12 / mm)) / D;
     if (keepSize) {
@@ -120,7 +123,7 @@ export class Stage {
 
   clip() {
     const d = this.camera.position.distanceTo(this.controls.target);
-    this.camera.near = Math.max(0.04, d > 12 ? d - 12 : d * 0.02);
+    this.camera.near = Math.max(0.02, d > 12 ? d - 12 : d * 0.02);
     this.camera.far = d + 45;
     this.camera.updateProjectionMatrix();
   }
@@ -138,12 +141,16 @@ export class Stage {
     if (box.isEmpty()) return;
     const mid = box.getCenter(new THREE.Vector3()), dir = this.camera.position.clone().sub(this.controls.target).normalize();
     const right = new THREE.Vector3(0, 1, 0).cross(dir).normalize(), up = dir.clone().cross(right), v = new THREE.Vector3();
-    const ty = Math.tan((this.camera.fov * D) / 2) * 0.88, tx = ty * this.camera.aspect;
-    let dist = 0.3;
+    const ty = 12 * 0.88, tx = ty * this.camera.aspect, corners = [];
     for (let i = 0; i < 8; i++) {
       v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(mid);
-      dist = Math.max(dist, v.dot(dir) + Math.max(Math.abs(v.dot(right)) / tx, Math.abs(v.dot(up)) / ty));
+      corners.push([v.dot(right), v.dot(up), v.dot(dir)]);
     }
+    const front = Math.max(...corners.map((c) => c[2])), fits = (d) => corners.every(([x, y, z]) => { const p = this.lens.project(x, y, z - d); return p && Math.abs(p[0]) <= tx && Math.abs(p[1]) <= ty; });
+    let near = front + 0.02, dist = near + 0.2;
+    while (!fits(dist) && dist < 1e4) dist *= 1.5;
+    for (let i = 0; i < 24; i++) { const m = (near + dist) / 2; if (fits(m)) dist = m; else near = m; }
+    dist = Math.max(0.3, dist);
     this.controls.target.copy(mid);
     this.camera.position.copy(mid).addScaledVector(dir, dist);
     this.controls.update();
@@ -161,8 +168,27 @@ export class Stage {
     this.renderer.getDrawingBufferSize(uniforms.uRes.value);
     uniforms.uPx.value = this.renderer.getPixelRatio();
     this.scene.background = this.bg;
-    this.renderer.render(this.scene, this.camera);
+    this.draw(this.canvas.clientWidth, this.canvas.clientHeight, this.frame);
     for (const f of this.onRender) f();
+  }
+
+  /** Zeichnet die Szene, bei kurzen Brennweiten mit gewölbtem Bildfeld. */
+  draw(w, h, frame) {
+    if (this.lens.k === 1) this.renderer.render(this.scene, this.camera); else this.lens.render(this.scene, this.camera, w, h, frame);
+  }
+
+  /** Bildpunkt (CSS-Pixel auf der Zeichenfläche) eines Orts im Raum, null hinter der Kamera. */
+  toScreen(p) {
+    const v = p.clone().applyMatrix4(this.camera.matrixWorldInverse), q = this.lens.project(v.x, v.y, v.z), { x, y, w, h } = this.frame;
+    return q && [x + w / 2 + (q[0] * h) / 24, y + h / 2 - (q[1] * h) / 24];
+  }
+  /** Sehstrahl durch einen Bildpunkt. */
+  rayAt(px, py, ray) {
+    const { x, y, w, h } = this.frame, c = this.camera, d = this.lens.unproject(((px - x - w / 2) * 24) / h, ((y + h / 2 - py) * 24) / h);
+    c.updateMatrixWorld();
+    ray.origin.setFromMatrixPosition(c.matrixWorld);
+    ray.direction.set(...d).transformDirection(c.matrixWorld);
+    return ray;
   }
 
   /** Rendert den Bildausschnitt in beliebiger Größe und gibt ihn als 2D-Canvas zurück. */
@@ -180,7 +206,7 @@ export class Stage {
       uniforms.uPx.value = Math.max(1, h / this.frame.h);
       this.scene.background = transparent ? null : this.bg;
       r.setClearColor(0, 0);
-      r.render(this.scene, c);
+      this.draw(w, h, { x: 0, y: 0, w, h });
       out.width = w; out.height = h;
       out.getContext('2d').drawImage(this.canvas, 0, 0, w, h);
     } finally {
